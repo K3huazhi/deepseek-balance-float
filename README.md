@@ -20,14 +20,14 @@
 
 | 版本 | 体积 | 依赖 | 说明 |
 | --- | --- | --- | --- |
-| **v2.2 原生版** | **125 KB** | 无（.NET Framework 4.8 系统自带） | 推荐 |
+| **v2.3 原生版** | **125 KB** | 无（.NET Framework 4.8 系统自带） | 推荐 |
 | v1.x Python 版 | 55.8 MB / 126 KB | 内置运行时 / 需 Python | 已归档，不再更新 |
 
-### v2.2 原生版（推荐）
+### v2.3 原生版（推荐）
 
-**[⬇ DeepSeek-Balance-Float-v2.2.0.exe](https://github.com/K3huazhi/deepseek-balance-float/releases/download/v2.2.0/DeepSeek-Balance-Float-v2.2.0.exe)** · 125 KB
+**[⬇ DeepSeek-Balance-Float-v2.3.0.exe](https://github.com/K3huazhi/deepseek-balance-float/releases/download/v2.3.0/DeepSeek-Balance-Float-v2.3.0.exe)** · 125 KB
 
-SHA256：`a3be72d24d031fff05bd36e4e38a178be59aa78538d0b6f8bea9af80ca64c54e`
+SHA256：`d6dffea6dc1f7f11e37b0419d7c30ae0a0aa5c4c970c98b66d998b4fcfcb3d78`
 
 Windows 10 1903+ 与 Windows 11 自带 .NET Framework 4.8，所以**不需要安装 Python，也不需要装任何运行时**，
 双击即用，启动不到 1 秒。
@@ -90,6 +90,9 @@ cd deepseek-balance-float/macos
 - **近 7 日消耗柱状图** + 按近期均耗估算的可用天数
 - **消耗记录**（设置 → 消耗记录）：7 天 × 24 小时热力图，颜色深浅表示该小时消耗；
   下方按凌晨 / 上午 / 下午 / 晚间四段汇总；按 Key 分别记录，顶部芯片切换
+- **峰谷价格水印**：余额数字与右侧淡色鲸鱼之间的空位，以浅淡颜色显示峰时 / 谷时价格
+  （deepseek-flash 输入 / 输出，元 / 百万 tokens）；当前时段那行更亮，悬停可看完整价目表。
+  价格在启动时从官网取一次；峰谷时段按内置的 2026–2027 年国务院放假安排 + 北京时间判断，完全离线
 - **多 Key 支持**：最多保存 10 个 API Key，最多同时显示 3 个
   - 显示 ≥ 2 个时自动切换为紧凑视图，只显示各 Key 的余额与今日消耗
 - **Key 命名**：可为每个 Key 命名，不命名时默认取 `sk-` 之后的六位
@@ -151,6 +154,7 @@ cd deepseek-balance-float/macos
 | 右键单击 | 立即刷新余额 |
 | 点左上角鲸鱼 | 进入设置页（水波纹过渡） |
 | 设置 → 消耗记录 | 查看该 Key 最近 7 天的分时段消耗热力图 |
+| 悬停价格水印 | 查看 deepseek-flash / deepseek-v4-pro 的峰谷价目，以及今天是工作日还是节假日 |
 | 右上角 ⌄ / ⌃ | 展开或收起详情面板 |
 | 右上角 ☀ / ☾ / Auto | 循环切换：亮色 → 暗色 → 自动 |
 | 点 Key 名称 | 在底部改名条中重命名（Enter 保存，Esc 取消） |
@@ -204,7 +208,7 @@ $refs = @(
   /out:DeepSeek-Balance-Float.exe core.cs program.cs ui_main.cs ui_keypage.cs AssemblyInfo.cs
 ```
 
-产物就是单个约 115 KB 的 exe。
+产物就是单个约 125 KB 的 exe。
 
 ---
 
@@ -216,6 +220,7 @@ native/
   ui_main.cs       主界面 + 设置页 + 视图切换（水波纹、横向滑动）
   ui_keypage.cs    内嵌 API Key 管理页
   ui_stats.cs      消耗记录页（7 天 × 24 小时热力图）
+  pricing.cs       峰谷价格（启动时抓官网解析 + 内置 2026–2027 国务院放假安排）
   program.cs       入口、单实例互斥、鲸鱼 SVG 路径、诊断开关
   AssemblyInfo.cs  版本信息
   app.manifest     PerMonitorV2 高 DPI + asInvoker

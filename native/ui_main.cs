@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
@@ -154,6 +156,10 @@ namespace Dsb
         private Ellipse _waveCircle;
         private TextBlock _tTitle, _tClock, _tBal, _tSub, _tFly;
         private TextBlock _dTopped, _dGranted, _dToday, _dState, _dDays, _dUpdated, _dRefreshed;
+        private Canvas _priceMark;
+        private TextBlock _tPeak, _tOff;
+        private PriceBoard _prices;
+        private string _priceKey = "";
         private Rectangle[] _bars = new Rectangle[7];
         private StackPanel _multiPanel;
         private TextBlock _mTitle;
@@ -247,6 +253,30 @@ namespace Dsb
             Canvas.SetLeft(mark, 198);
             Canvas.SetTop(mark, 54);
             _root.Children.Add(mark);
+
+            // 峰谷价格水印：与小鲸鱼同一图层，位于余额数字与鲸鱼之间的空位，虚化处理
+            _priceMark = new Canvas();
+            _priceMark.Width = 88;
+            _priceMark.Height = 40;
+            _priceMark.Background = Brushes.Transparent;
+            _priceMark.Visibility = Visibility.Collapsed;
+            _tPeak = Ui.Text("", 10.5, _bText, Ui.FontUi, FontWeights.SemiBold);
+            _tPeak.Width = 88;
+            _tPeak.TextAlignment = TextAlignment.Right;
+            _tPeak.Opacity = 0.32;
+            Canvas.SetLeft(_tPeak, 0);
+            Canvas.SetTop(_tPeak, 0);
+            _priceMark.Children.Add(_tPeak);
+
+            _tOff = Ui.Text("", 10.5, _bText, Ui.FontUi, FontWeights.SemiBold);
+            _tOff.Width = 88;
+            _tOff.TextAlignment = TextAlignment.Right;
+            _tOff.Opacity = 0.58;
+            Canvas.SetLeft(_tOff, 0);
+            Canvas.SetTop(_tOff, 16);
+            _priceMark.Children.Add(_tOff);
+
+            Ui.Place(_root, _priceMark, 108, 40);
 
             _tTitle = Ui.Text("DeepSeek 余额", 12, _bSub);
             Ui.Place(_root, _tTitle, 46, 13);
@@ -533,6 +563,9 @@ namespace Dsb
             _timer.Start();
             UpdateThemeButton();
             RefreshUi();
+            _prices = Pricing.Load(_store);
+            UpdatePriceUi();
+            FetchPricingAsync();
             if (_keys.Count == 0)
             {
                 Dispatcher.BeginInvoke(new Action(delegate
@@ -570,6 +603,7 @@ namespace Dsb
         private void OnTick()
         {
             UpdateClock();
+            UpdatePriceUi();
             if (_store.Get("theme", Theme.Auto) == Theme.Auto)
             {
                 bool want = SunTimes.IsNight(DateTime.Now);
@@ -979,6 +1013,69 @@ namespace Dsb
             _tBal.Visibility = _multiView ? Visibility.Collapsed : Visibility.Visible;
             _tSub.Visibility = _multiView ? Visibility.Collapsed : Visibility.Visible;
             _foldBtn.Visibility = _multiView ? Visibility.Collapsed : Visibility.Visible;
+            UpdatePriceUi();
+        }
+
+        // ------------------------------------------------------------ 峰谷价格
+        /// 启动时后台抓一次官网价格（每次启动只抓一次，失败保留上次缓存）
+        private void FetchPricingAsync()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                PriceBoard board = null;
+                try { board = Pricing.Fetch(); } catch { }
+                if (board == null || !board.Valid) return;
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _prices = board;
+                    Pricing.Save(_store, board);
+                    _priceKey = "";
+                    UpdatePriceUi();
+                }));
+            });
+        }
+
+        /// 按北京时间 + 内置节假日表判断现在峰时/谷时，刷新水印与提示
+        private void UpdatePriceUi()
+        {
+            if (_priceMark == null) return;
+            bool show = _prices != null && _prices.Valid && !_multiView;
+            _priceMark.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (!show) return;
+
+            DateTime bj = DateTime.UtcNow.AddHours(8);
+            string key = bj.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + "|" + _prices.Fetched;
+            if (key == _priceKey) return;
+            _priceKey = key;
+
+            DayInfo day = Pricing.DayOf(bj);
+            bool peak = Pricing.IsPeak(day, bj);
+            ModelPrice f = _prices.Flash;
+            _tPeak.Text = "峰时 " + Pricing.Money(f.MissPeak) + " / " + Pricing.Money(f.OutPeak);
+            _tOff.Text = "谷时 " + Pricing.Money(f.MissOff) + " / " + Pricing.Money(f.OutOff);
+            _tPeak.Opacity = peak ? 0.58 : 0.32;
+            _tOff.Opacity = peak ? 0.32 : 0.58;
+            _priceMark.ToolTip = BuildPriceTip(day, bj, peak);
+            _priceMark.IsHitTestVisible = true;
+        }
+
+        private string BuildPriceTip(DayInfo day, DateTime bj, bool peak)
+        {
+            ModelPrice f = _prices.Flash, p = _prices.Pro;
+            StringBuilder sb = new StringBuilder();
+            sb.Append("峰谷价格（元 / 百万 tokens）\n");
+            sb.Append("deepseek-flash\n");
+            sb.Append("  峰时  输入 " + Pricing.Money(f.MissPeak) + " · 输出 " + Pricing.Money(f.OutPeak) + "\n");
+            sb.Append("  谷时  输入 " + Pricing.Money(f.MissOff) + " · 输出 " + Pricing.Money(f.OutOff) + "\n");
+            sb.Append("deepseek-v4-pro\n");
+            sb.Append("  峰时  输入 " + Pricing.Money(p.MissPeak) + " · 输出 " + Pricing.Money(p.OutPeak) + "\n");
+            sb.Append("  谷时  输入 " + Pricing.Money(p.MissOff) + " · 输出 " + Pricing.Money(p.OutOff) + "\n");
+            sb.Append("\n今天：" + Pricing.DayLabel(day, bj) + "，当前" + (peak ? "峰时" : "谷时") + "\n");
+            sb.Append("峰时：工作日 9:00–12:00、14:00–18:00（北京时间）\n");
+            if (!Pricing.KnowsYear(bj.Year))
+                sb.Append("（" + bj.Year + " 年放假安排尚未内置，节假日按星期推断）\n");
+            sb.Append("价格取自官网，更新于 " + _prices.Fetched);
+            return sb.ToString();
         }
 
         private void AnimateNumber(double target)
